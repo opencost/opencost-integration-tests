@@ -1,0 +1,54 @@
+name: Label Integration Test Results
+
+# Privileged half of the integration tests. It never checks out or runs PR
+# code. It only reads the conclusion of the "Run OpenCost Integration Tests"
+# workflow and sets a label on the matching pull request.
+on:
+  workflow_run:
+    workflows: ["Run OpenCost Integration Tests"]
+    types: [completed]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  set-labels:
+    if: ${{ github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+    steps:
+      - name: Set labels from the test result
+        run: |
+          case "$CONCLUSION" in
+            success)
+              add="integration tests passed"
+              remove="integration tests failed"
+              ;;
+            failure|timed_out)
+              add="integration tests failed"
+              remove="integration tests passed"
+              ;;
+            *)
+              echo "Conclusion '$CONCLUSION' does not change labels."
+              exit 0
+              ;;
+          esac
+
+          # Resolve the PR from the head commit (works for fork PRs) instead of
+          # trusting anything the PR's workflow run produced.
+          prs=$(gh api "repos/${GH_REPO}/commits/${HEAD_SHA}/pulls" \
+            --jq '[.[] | select(.base.repo.full_name == "'"${GH_REPO}"'" and .head.sha == "'"${HEAD_SHA}"'" and .state == "open") | .number] | .[]')
+          if [ -z "$prs" ]; then
+            echo "No open PR with head ${HEAD_SHA}; nothing to label."
+            exit 0
+          fi
+
+          for pr in $prs; do
+            gh api -X POST "repos/${GH_REPO}/issues/${pr}/labels" -f "labels[]=${add}" > /dev/null
+            # 404 means the label was not on the PR, which is fine.
+            gh api -X DELETE "repos/${GH_REPO}/issues/${pr}/labels/${remove// /%20}" > /dev/null 2>&1 || true
+          done

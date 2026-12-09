@@ -66,6 +66,7 @@ func TestNamespaceAnnotations(t *testing.T) {
 				Namespace        string
 				PromAnnotations  map[string]string
 				AllocAnnotations map[string]string
+				InAllocation     bool
 			}
 
 			namespaceMap := make(map[string]*NamespaceData)
@@ -103,6 +104,7 @@ func TestNamespaceAnnotations(t *testing.T) {
 					t.Logf("[Skipped] - No Annotations for Namespace: %s", namespace)
 					continue
 				}
+				namespaceAnnotations.InAllocation = true
 				namespaceAnnotations.AllocAnnotations = allocationResponseItem.Properties.NamespaceAnnotations
 			}
 
@@ -111,6 +113,14 @@ func TestNamespaceAnnotations(t *testing.T) {
 			// Compare Results
 			for namespace, namespaceAnnotations := range namespaceMap {
 				t.Logf("namespace: %s", namespace)
+
+				// Prometheus reports annotations for every namespace, but Allocation
+				// has no entry for a namespace with no allocations (e.g. an empty
+				// namespace), so there is nothing to compare.
+				if !namespaceAnnotations.InAllocation {
+					t.Logf("  - [Skipped]: No allocations for Namespace: %s", namespace)
+					continue
+				}
 
 				// Prometheus Result will have fewer annotations.
 				// Allocation has oracle and feature related annotations
