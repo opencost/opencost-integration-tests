@@ -4,36 +4,12 @@ package allocation
 // Check Namespace Annotations from API Match results from Promethues
 
 import (
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/opencost/opencost-integration-tests/pkg/api"
 	"github.com/opencost/opencost-integration-tests/pkg/prometheus"
 )
-
-// lastAppliedConfigAnnotation is written by kubectl apply and can differ
-// between Prometheus and Allocation. It is not relevant to these tests, so
-// the annotation tests skip it.
-const lastAppliedConfigAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
-
-// isLastAppliedConfigAnnotation reports whether key is the last-applied
-// annotation, either raw or in its Prometheus-sanitized form
-// (kubectl_kubernetes_io_last_applied_configuration), where every character
-// outside [a-zA-Z0-9_] becomes an underscore.
-func isLastAppliedConfigAnnotation(key string) bool {
-	return key == lastAppliedConfigAnnotation ||
-		key == sanitizeAnnotationKey(lastAppliedConfigAnnotation)
-}
-
-func sanitizeAnnotationKey(key string) string {
-	return strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
-			return r
-		}
-		return '_'
-	}, key)
-}
 
 func TestNamespaceAnnotations(t *testing.T) {
 	apiObj := api.NewAPI()
@@ -90,6 +66,7 @@ func TestNamespaceAnnotations(t *testing.T) {
 				Namespace        string
 				PromAnnotations  map[string]string
 				AllocAnnotations map[string]string
+				InAllocation     bool
 			}
 
 			namespaceMap := make(map[string]*NamespaceData)
@@ -127,6 +104,7 @@ func TestNamespaceAnnotations(t *testing.T) {
 					t.Logf("[Skipped] - No Annotations for Namespace: %s", namespace)
 					continue
 				}
+				namespaceAnnotations.InAllocation = true
 				namespaceAnnotations.AllocAnnotations = allocationResponseItem.Properties.NamespaceAnnotations
 			}
 
@@ -136,13 +114,17 @@ func TestNamespaceAnnotations(t *testing.T) {
 			for namespace, namespaceAnnotations := range namespaceMap {
 				t.Logf("namespace: %s", namespace)
 
+				// Prometheus reports annotations for every namespace, but Allocation
+				// has no entry for a namespace with no allocations (e.g. an empty
+				// namespace), so there is nothing to compare.
+				if !namespaceAnnotations.InAllocation {
+					t.Logf("  - [Skipped]: No allocations for Namespace: %s", namespace)
+					continue
+				}
+
 				// Prometheus Result will have fewer annotations.
 				// Allocation has oracle and feature related annotations
 				for promAnnotation, promAnnotationValue := range namespaceAnnotations.PromAnnotations {
-					if isLastAppliedConfigAnnotation(promAnnotation) {
-						t.Logf("  - [Skipped]: Annotation: %s", promAnnotation)
-						continue
-					}
 					allocAnnotationValue, ok := namespaceAnnotations.AllocAnnotations[promAnnotation]
 					if !ok {
 						t.Errorf("  - [Fail]: Prometheus Annotation %s not found in Allocation", promAnnotation)

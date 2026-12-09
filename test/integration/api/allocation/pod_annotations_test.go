@@ -145,10 +145,6 @@ func TestPodAnnotations(t *testing.T) {
 				// Prometheus Result will have fewer Annotations.
 				// Allocation has oracle and feature related Annotations
 				for promAnnotation, promAnnotationValue := range podAnnotations.promAnnotations {
-					if promAnnotation == "kubectl.kubernetes.io/last-applied-configuration" || promAnnotation == "kubectl_kubernetes_io_last_applied_configuration" {
-						t.Logf("  - [Skipped]: Annotation: %s", promAnnotation)
-						continue
-					}
 					allocAnnotationValue, ok := podAnnotations.AllocAnnotations[promAnnotation]
 					if !ok {
 						t.Errorf("  - [Fail]: Prometheus Annotation %s not found in Allocation", promAnnotation)
