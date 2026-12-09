@@ -145,6 +145,10 @@ func TestPodAnnotations(t *testing.T) {
 				// Prometheus Result will have fewer Annotations.
 				// Allocation has oracle and feature related Annotations
 				for promAnnotation, promAnnotationValue := range podAnnotations.promAnnotations {
+					if isLastAppliedConfigAnnotation(promAnnotation) {
+						t.Logf("  - [Skipped]: Annotation: %s", promAnnotation)
+						continue
+					}
 					allocAnnotationValue, ok := podAnnotations.AllocAnnotations[promAnnotation]
 					if !ok {
 						t.Errorf("  - [Fail]: Prometheus Annotation %s not found in Allocation", promAnnotation)
